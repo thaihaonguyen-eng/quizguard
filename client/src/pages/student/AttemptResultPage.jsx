@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, XCircle, ArrowLeft, Award, AlertTriangle, Info } from 'lucide-react';
+import {
+  CheckCircle2,
+  XCircle,
+  ArrowLeft,
+  Award,
+  AlertTriangle,
+  Info,
+  RotateCcw,
+  RefreshCw,
+} from 'lucide-react';
 import { attemptApi } from '../../api/attempt.api';
+import { useExamSocket } from '../../hooks/useExamSocket';
 import Badge from '../../components/common/Badge';
 import { formatDateTime } from '../../utils/formatTime';
 
@@ -22,6 +32,10 @@ export default function AttemptResultPage() {
   const [attempt, setAttempt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reopenNotice, setReopenNotice] = useState(null);
+  const [retakeNotice, setRetakeNotice] = useState(null);
+
+  const { socket } = useExamSocket(true);
 
   useEffect(() => {
     attemptApi
@@ -36,6 +50,39 @@ export default function AttemptResultPage() {
       .catch((err) => setError(err.message || 'Không thể tải kết quả bài thi'))
       .finally(() => setLoading(false));
   }, [attemptId, navigate]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+
+    const handleReopened = (payload) => {
+      if (payload?.attemptId && String(payload.attemptId) !== String(attemptId)) return;
+      setReopenNotice(
+        payload?.message ||
+          'Giảng viên đã khôi phục bài thi của bạn. Bạn có thể tiếp tục làm bài ngay.'
+      );
+    };
+
+    const handleRetakeAllowed = (payload) => {
+      if (
+        attempt?.exam?._id &&
+        payload?.examId &&
+        String(payload.examId) !== String(attempt.exam._id)
+      ) {
+        return;
+      }
+      setRetakeNotice(
+        payload?.message || 'Giảng viên đã cho phép bạn thi lại phòng này từ đầu.'
+      );
+    };
+
+    socket.on('student:attempt_reopened', handleReopened);
+    socket.on('student:retake_allowed', handleRetakeAllowed);
+
+    return () => {
+      socket.off('student:attempt_reopened', handleReopened);
+      socket.off('student:retake_allowed', handleRetakeAllowed);
+    };
+  }, [socket, attemptId, attempt?.exam?._id]);
 
   if (loading) {
     return (
@@ -79,6 +126,43 @@ export default function AttemptResultPage() {
           Vào phòng thi khác
         </Link>
       </div>
+
+      {reopenNotice && (
+        <div className="p-4 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
+          <div className="flex items-start gap-2.5">
+            <RotateCcw className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Bài thi đã được khôi phục!</p>
+              <p className="text-xs sm:text-sm mt-0.5">{reopenNotice}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate(`/student/attempts/${attemptId}/take`)}
+            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+          >
+            Tiếp tục làm bài ngay
+          </button>
+        </div>
+      )}
+
+      {retakeNotice && (
+        <div className="p-4 rounded-xl bg-indigo-50 border-2 border-indigo-400 text-indigo-950 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
+          <div className="flex items-start gap-2.5">
+            <RefreshCw className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Bạn đã được cấp quyền thi lại!</p>
+              <p className="text-xs sm:text-sm mt-0.5">{retakeNotice}</p>
+            </div>
+          </div>
+          <Link
+            to="/student/join"
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 text-center"
+          >
+            Vào phòng thi lại ngay
+          </Link>
+        </div>
+      )}
 
       {autoNotice && (
         <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-sm flex items-start gap-3">

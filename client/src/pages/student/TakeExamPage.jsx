@@ -47,6 +47,7 @@ export default function TakeExamPage() {
 
   // Two-way teacher -> student states
   const [teacherWarningModal, setTeacherWarningModal] = useState(null);
+  const [latestTeacherWarning, setLatestTeacherWarning] = useState(null);
   const [timeExtendedToast, setTimeExtendedToast] = useState('');
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -54,7 +55,7 @@ export default function TakeExamPage() {
   const submittingRef = useRef(false);
 
   const isInProgress = attempt?.status === 'in_progress';
-  const { socket, isConnected } = useExamSocket(Boolean(isInProgress));
+  const { socket, isConnected, socketError } = useExamSocket(Boolean(isInProgress));
 
   const exitFullscreenSafely = useCallback(() => {
     if (document.fullscreenElement && document.exitFullscreen) {
@@ -75,6 +76,9 @@ export default function TakeExamPage() {
       setAttempt(data);
       setViolationCount(data.violationCount ?? data.tabSwitchCount ?? 0);
       setTabSwitchCount(data.tabSwitchCount || 0);
+      if (data.latestTeacherWarning) {
+        setLatestTeacherWarning(data.latestTeacherWarning);
+      }
     } catch (err) {
       setError(err.message || 'Không thể tải bài thi');
     } finally {
@@ -104,6 +108,9 @@ export default function TakeExamPage() {
       if (typeof payload?.tabSwitchCount === 'number') {
         setTabSwitchCount(payload.tabSwitchCount);
       }
+      if (payload?.latestTeacherWarning) {
+        setLatestTeacherWarning(payload.latestTeacherWarning);
+      }
     };
 
     const handleViolationRecorded = (payload) => {
@@ -116,13 +123,18 @@ export default function TakeExamPage() {
     };
 
     const handleTeacherWarning = (payload) => {
-      setTeacherWarningModal({
+      if (payload?.attemptId && String(payload.attemptId) !== String(attemptId)) return;
+      const warningObj = {
         message: payload?.message || 'Vui lòng tuân thủ quy chế phòng thi!',
         teacherName: payload?.teacherName || 'Giảng viên giám sát',
-      });
+        timestamp: payload?.timestamp || new Date().toISOString(),
+      };
+      setTeacherWarningModal(warningObj);
+      setLatestTeacherWarning(warningObj);
     };
 
     const handleTimeExtended = (payload) => {
+      if (payload?.attemptId && String(payload.attemptId) !== String(attemptId)) return;
       setAttempt((prev) =>
         prev
           ? {
@@ -140,6 +152,7 @@ export default function TakeExamPage() {
     };
 
     const handleForceSubmitted = (payload) => {
+      if (payload?.attemptId && String(payload.attemptId) !== String(attemptId)) return;
       exitFullscreenSafely();
       navigate(`/student/attempts/${attemptId}/result`, {
         replace: true,
@@ -377,9 +390,30 @@ export default function TakeExamPage() {
         </div>
       )}
 
-      {error && (
+      {(error || socketError) && (
         <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">
-          {error}
+          {error || socketError}
+        </div>
+      )}
+
+      {latestTeacherWarning && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border-2 border-amber-400 text-amber-950 text-sm flex items-start justify-between gap-3 shadow-sm">
+          <div className="flex items-start gap-2.5">
+            <Megaphone className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                Cảnh báo từ {latestTeacherWarning.teacherName || 'Giảng viên giám sát'}
+              </p>
+              <p className="text-xs sm:text-sm mt-0.5">{latestTeacherWarning.message}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLatestTeacherWarning(null)}
+            className="text-xs font-semibold text-amber-700 hover:underline shrink-0"
+          >
+            Ẩn
+          </button>
         </div>
       )}
 

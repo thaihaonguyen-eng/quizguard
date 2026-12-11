@@ -94,6 +94,19 @@ function serializeAttemptForStudent(attemptDoc, examDoc = null) {
         }
       : { _id: attempt.exam };
 
+  const teacherWarnings = (attempt.violationLogs || []).filter(
+    (l) => l.type === 'teacher_warning'
+  );
+  const latestTeacherWarning =
+    teacherWarnings.length > 0
+      ? {
+          message: teacherWarnings[teacherWarnings.length - 1].message,
+          timestamp:
+            teacherWarnings[teacherWarnings.length - 1].timestamp ||
+            teacherWarnings[teacherWarnings.length - 1].occurredAt,
+        }
+      : null;
+
   const response = {
     _id: attempt._id,
     exam: examPayload,
@@ -111,6 +124,7 @@ function serializeAttemptForStudent(attemptDoc, examDoc = null) {
     extendedMinutes: attempt.extendedMinutes || 0,
     autoSubmitted: Boolean(attempt.autoSubmitted),
     autoSubmitReason: attempt.autoSubmitReason || null,
+    latestTeacherWarning,
     questions,
   };
 

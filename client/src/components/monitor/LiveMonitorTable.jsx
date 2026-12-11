@@ -1,4 +1,4 @@
-import { Megaphone, Clock, ShieldOff, History } from 'lucide-react';
+import { Megaphone, Clock, ShieldOff, History, RotateCcw, RefreshCw } from 'lucide-react';
 import Badge from '../common/Badge';
 import { formatDateTime } from '../../utils/formatTime';
 
@@ -14,6 +14,8 @@ export default function LiveMonitorTable({
   onSendWarning,
   onExtendTime,
   onForceSubmit,
+  onReopenAttempt,
+  onAllowRetake,
   onViewTimeline,
 }) {
   if (students.length === 0) {
@@ -156,7 +158,7 @@ export default function LiveMonitorTable({
 
                   <td className="px-4 py-3.5 text-right">
                     <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                      {isInProgress && (
+                      {isInProgress ? (
                         <>
                           <button
                             type="button"
@@ -184,6 +186,27 @@ export default function LiveMonitorTable({
                           >
                             <ShieldOff className="w-3.5 h-3.5" />
                             Buộc nộp
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onReopenAttempt?.(item)}
+                            title="Khôi phục bài làm cũ kèm thời gian mới"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 text-xs font-semibold transition-colors"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Khôi phục
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onAllowRetake?.(item)}
+                            title="Xóa lượt thi để sinh viên vào thi lại đề mới từ đầu"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition-colors"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            Thi lại
                           </button>
                         </>
                       )}

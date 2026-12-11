@@ -26,6 +26,10 @@ function getAttemptRoom(attemptId) {
   return `attempt:${String(attemptId)}`;
 }
 
+function getUserRoom(userId) {
+  return `user:${String(userId)}`;
+}
+
 /**
  * Emit student online/offline/join status to the teacher's monitor room. Safe no-op if Socket.io is unattached.
  */
@@ -67,28 +71,67 @@ function emitExamStatusChanged(examId, payload) {
 }
 
 /**
- * Send a direct warning popup/toast to a specific student's attempt room.
+ * Send a direct warning popup/toast to a specific student's attempt room and user room.
  */
-function emitStudentWarning(attemptId, payload) {
+function emitStudentWarning(attemptId, payload, studentId = null) {
   if (!ioInstance) return;
-  ioInstance.to(getAttemptRoom(attemptId)).emit('student:warning', payload);
+  let target = ioInstance.to(getAttemptRoom(attemptId));
+  if (studentId) {
+    target = target.to(getUserRoom(studentId));
+  }
+  target.emit('student:warning', payload);
 }
 
 /**
- * Notify both the student's attempt room and teacher's monitor room of an exam time extension.
+ * Notify both the student's attempt/user room and teacher's monitor room of an exam time extension.
  */
-function emitTimeExtended(examId, attemptId, payload) {
+function emitTimeExtended(examId, attemptId, payload, studentId = null) {
   if (!ioInstance) return;
-  ioInstance.to(getAttemptRoom(attemptId)).emit('student:time_extended', payload);
+  let studentTarget = ioInstance.to(getAttemptRoom(attemptId));
+  if (studentId) {
+    studentTarget = studentTarget.to(getUserRoom(studentId));
+  }
+  studentTarget.emit('student:time_extended', payload);
   ioInstance.to(getMonitorRoom(examId)).emit('monitor:time_extended', payload);
 }
 
 /**
- * Notify a student's attempt room that their exam was force-submitted or auto-submitted.
+ * Notify a student's attempt/user room that their exam was force-submitted or auto-submitted.
  */
-function emitForceSubmitted(attemptId, payload) {
+function emitForceSubmitted(attemptId, payload, studentId = null) {
   if (!ioInstance) return;
-  ioInstance.to(getAttemptRoom(attemptId)).emit('student:force_submitted', payload);
+  let target = ioInstance.to(getAttemptRoom(attemptId));
+  if (studentId) {
+    target = target.to(getUserRoom(studentId));
+  }
+  target.emit('student:force_submitted', payload);
+}
+
+/**
+ * Notify student that a previously submitted/locked attempt has been reopened.
+ */
+function emitAttemptReopened(_examId, attemptId, payload, studentId = null) {
+  if (!ioInstance) return;
+  let target = ioInstance.to(getAttemptRoom(attemptId));
+  if (studentId) {
+    target = target.to(getUserRoom(studentId));
+  }
+  target.emit('student:attempt_reopened', payload);
+}
+
+/**
+ * Notify monitor room and student when an attempt is deleted so the student can retake.
+ */
+function emitAttemptRemoved(examId, attemptId, payload, studentId = null) {
+  if (!ioInstance) return;
+  ioInstance.to(getMonitorRoom(examId)).emit('monitor:attempt_removed', {
+    attemptId: String(attemptId),
+  });
+  let target = ioInstance.to(getAttemptRoom(attemptId));
+  if (studentId) {
+    target = target.to(getUserRoom(studentId));
+  }
+  target.emit('student:retake_allowed', payload);
 }
 
 module.exports = {
@@ -97,6 +140,7 @@ module.exports = {
   getMonitorRoom,
   getStudentsRoom,
   getAttemptRoom,
+  getUserRoom,
   emitStudentStatus,
   emitProgressUpdate,
   emitViolationAlert,
@@ -105,4 +149,6 @@ module.exports = {
   emitStudentWarning,
   emitTimeExtended,
   emitForceSubmitted,
+  emitAttemptReopened,
+  emitAttemptRemoved,
 };

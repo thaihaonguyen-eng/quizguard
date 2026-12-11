@@ -6,17 +6,17 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
-  const [loading, setLoading] = useState(Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_STORAGE_KEY));
+  const [loading, setLoading] = useState(Boolean(sessionStorage.getItem(TOKEN_STORAGE_KEY)));
 
   const clearAuth = useCallback(() => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshMe = useCallback(async () => {
-    const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const storedToken = sessionStorage.getItem(TOKEN_STORAGE_KEY);
     if (!storedToken) {
       setUser(null);
       setLoading(false);
@@ -42,7 +42,7 @@ export function AuthProvider({ children }) {
 
   const login = async (credentials) => {
     const data = await authApi.login(credentials);
-    localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, data.token);
     setToken(data.token);
     setUser(data.user);
     return data.user;
@@ -50,7 +50,7 @@ export function AuthProvider({ children }) {
 
   const register = async (payload) => {
     const data = await authApi.register(payload);
-    localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, data.token);
     setToken(data.token);
     setUser(data.user);
     return data.user;

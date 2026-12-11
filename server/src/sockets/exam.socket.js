@@ -142,12 +142,19 @@ function registerExamSocketHandlers(_io, socket) {
         return;
       }
 
-      emitter.emitStudentWarning(attempt._id, {
-        attemptId: String(attempt._id),
-        message: trimmedMessage,
-        teacherName: socket.user.fullName,
-        timestamp: now,
-      });
+      const studentId = attempt.student?._id || attempt.student;
+      const deliveredOnline = presence.isAttemptOnline(examId, attempt._id);
+
+      emitter.emitStudentWarning(
+        attempt._id,
+        {
+          attemptId: String(attempt._id),
+          message: trimmedMessage,
+          teacherName: socket.user.fullName,
+          timestamp: now,
+        },
+        studentId
+      );
 
       emitter.emitViolationAlert(examId, {
         attemptId: String(attempt._id),
@@ -163,7 +170,9 @@ function registerExamSocketHandlers(_io, socket) {
         log: logEntry,
       });
 
-      if (typeof ack === 'function') ack({ ok: true, log: logEntry });
+      if (typeof ack === 'function') {
+        ack({ ok: true, log: logEntry, deliveredOnline });
+      }
     } catch (err) {
       const msg = err.message || 'Không thể gửi cảnh báo';
       emitSocketError(msg);
@@ -225,15 +234,20 @@ function registerExamSocketHandlers(_io, socket) {
         { new: true }
       ).select('expiresAt extendedMinutes');
 
-      emitter.emitTimeExtended(examId, attempt._id, {
-        attemptId: String(attempt._id),
-        extraMinutes: minutes,
-        expiresAt: updated.expiresAt,
-        extendedMinutes: updated.extendedMinutes,
-        serverTime: now,
-        message: logMessage,
-        log: logEntry,
-      });
+      emitter.emitTimeExtended(
+        examId,
+        attempt._id,
+        {
+          attemptId: String(attempt._id),
+          extraMinutes: minutes,
+          expiresAt: updated.expiresAt,
+          extendedMinutes: updated.extendedMinutes,
+          serverTime: now,
+          message: logMessage,
+          log: logEntry,
+        },
+        attempt.student?._id || attempt.student
+      );
 
       if (typeof ack === 'function') {
         ack({
@@ -274,7 +288,7 @@ function registerExamSocketHandlers(_io, socket) {
         { _id: attemptId, exam: examId, status: 'in_progress' },
         { $push: { violationLogs: logEntry } },
         { new: true }
-      ).select('_id');
+      ).select('_id student');
 
       if (!activeAttempt) {
         const msg = 'Lượt thi đã kết thúc hoặc không tồn tại';
@@ -287,12 +301,16 @@ function registerExamSocketHandlers(_io, socket) {
         autoSubmitReason: 'teacher_force_submit',
       });
 
-      emitter.emitForceSubmitted(attemptId, {
-        attemptId: String(finalized._id),
-        reason: 'teacher_force_submit',
-        message: logMessage,
-        score: finalized.score,
-      });
+      emitter.emitForceSubmitted(
+        attemptId,
+        {
+          attemptId: String(finalized._id),
+          reason: 'teacher_force_submit',
+          message: logMessage,
+          score: finalized.score,
+        },
+        activeAttempt.student
+      );
 
       if (typeof ack === 'function') {
         ack({
@@ -357,6 +375,12 @@ function registerExamSocketHandlers(_io, socket) {
       await socket.join(emitter.getAttemptRoom(attemptId));
       presence.markOnline(examId, attemptId, socket.id);
 
+      const teacherWarnings = (attempt.violationLogs || []).filter(
+        (l) => l.type === 'teacher_warning'
+      );
+      const latestTeacherWarning =
+        teacherWarnings.length > 0 ? teacherWarnings[teacherWarnings.length - 1] : null;
+
       emitter.emitStudentStatus(examId, buildStudentStatusPayload(attempt, true));
       socket.emit('student:joined', {
         examId: String(examId),
@@ -365,6 +389,7 @@ function registerExamSocketHandlers(_io, socket) {
         violationCount: attempt.violationCount ?? attempt.tabSwitchCount ?? 0,
         expiresAt: attempt.expiresAt,
         serverTime: new Date(),
+        latestTeacherWarning,
       });
     } catch (err) {
       emitSocketError(err.message || 'Không thể kết nối phòng thi');

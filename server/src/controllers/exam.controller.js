@@ -66,6 +66,33 @@ const getAttemptViolations = asyncHandler(async (req, res) => {
   res.json({ success: true, data: timeline });
 });
 
+const reopenAttempt = asyncHandler(async (req, res) => {
+  const result = await examService.reopenAttempt(
+    req.params.id,
+    req.params.attemptId,
+    req.body,
+    req.user
+  );
+  res.json({
+    success: true,
+    message: 'Khôi phục bài thi cho sinh viên thành công',
+    data: result,
+  });
+});
+
+const allowRetake = asyncHandler(async (req, res) => {
+  const result = await examService.allowRetakeAttempt(
+    req.params.id,
+    req.params.attemptId,
+    req.user
+  );
+  res.json({
+    success: true,
+    message: 'Đã đặt lại lượt thi để sinh viên có thể thi lại từ đầu',
+    data: result,
+  });
+});
+
 module.exports = {
   listExams,
   getExamById,
@@ -76,4 +103,6 @@ module.exports = {
   getMonitorSnapshot,
   getExamResults,
   getAttemptViolations,
+  reopenAttempt,
+  allowRetake,
 };

@@ -37,4 +37,12 @@ export const examApi = {
     const res = await api.get(`/exams/${examId}/attempts/${attemptId}/violations`);
     return res.data.data;
   },
+  reopenAttempt: async (examId, attemptId, payload) => {
+    const res = await api.post(`/exams/${examId}/attempts/${attemptId}/reopen`, payload);
+    return res.data.data;
+  },
+  allowRetake: async (examId, attemptId) => {
+    const res = await api.delete(`/exams/${examId}/attempts/${attemptId}/retake`);
+    return res.data.data;
+  },
 };

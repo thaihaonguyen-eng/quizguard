@@ -18,6 +18,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import MonitorSummaryCards from '../../components/monitor/MonitorSummaryCards';
 import LiveMonitorTable from '../../components/monitor/LiveMonitorTable';
 import ViolationTimelineModal from '../../components/monitor/ViolationTimelineModal';
+import ReopenAttemptModal from '../../components/monitor/ReopenAttemptModal';
 import { formatDateTime } from '../../utils/formatTime';
 
 const WARNING_PRESETS = [
@@ -53,8 +54,10 @@ export default function LiveMonitorPage() {
   const [forceReason, setForceReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
-  // Violation Timeline Modal
+  // Violation Timeline & Reopen/Retake Modals
   const [timelineTarget, setTimelineTarget] = useState(null);
+  const [reopenTarget, setReopenTarget] = useState(null);
+  const [retakeTarget, setRetakeTarget] = useState(null);
 
   const showToast = (msg) => {
     setActionToast(msg);
@@ -170,6 +173,11 @@ export default function LiveMonitorPage() {
       }
     };
 
+    const handleAttemptRemoved = (payload) => {
+      if (!payload?.attemptId) return;
+      setStudents((prev) => prev.filter((s) => s.attemptId !== payload.attemptId));
+    };
+
     socket.on('monitor:initial_state', handleInitialState);
     socket.on('monitor:student_status', handleStudentStatus);
     socket.on('monitor:progress_update', handleProgressUpdate);
@@ -177,6 +185,7 @@ export default function LiveMonitorPage() {
     socket.on('monitor:time_extended', handleTimeExtended);
     socket.on('monitor:attempt_submitted', handleAttemptSubmitted);
     socket.on('monitor:exam_status_changed', handleExamStatusChanged);
+    socket.on('monitor:attempt_removed', handleAttemptRemoved);
 
     if (isConnected) {
       socket.emit('teacher:join_monitor', { examId });
@@ -191,6 +200,7 @@ export default function LiveMonitorPage() {
       socket.off('monitor:time_extended', handleTimeExtended);
       socket.off('monitor:attempt_submitted', handleAttemptSubmitted);
       socket.off('monitor:exam_status_changed', handleExamStatusChanged);
+      socket.off('monitor:attempt_removed', handleAttemptRemoved);
     };
   }, [socket, isConnected, examId]);
 
@@ -217,7 +227,11 @@ export default function LiveMonitorPage() {
       (ack) => {
         setActionLoading(false);
         if (ack?.ok) {
-          showToast(`Đã gửi cảnh báo tới ${warningTarget.student?.fullName}`);
+          showToast(
+            ack.deliveredOnline
+              ? `Đã gửi cảnh báo tức thì tới ${warningTarget.student?.fullName}`
+              : `Đã lưu cảnh báo cho ${warningTarget.student?.fullName} (sinh viên đang Offline — sẽ thấy khi mở lại bài thi)`
+          );
           setWarningTarget(null);
         } else {
           setError(ack?.message || 'Không thể gửi cảnh báo');
@@ -272,6 +286,47 @@ export default function LiveMonitorPage() {
         }
       }
     );
+  };
+
+  const handleConfirmReopen = async ({ extraMinutes: mins, resetViolations }) => {
+    if (!reopenTarget) return;
+    setActionLoading(true);
+    setError('');
+    try {
+      const updatedRow = await examApi.reopenAttempt(examId, reopenTarget.attemptId, {
+        extraMinutes: mins,
+        resetViolations,
+      });
+      setStudents((prev) =>
+        prev.map((s) => (s.attemptId === updatedRow.attemptId ? { ...s, ...updatedRow } : s))
+      );
+      showToast(`Đã khôi phục bài thi cho ${reopenTarget.student?.fullName} (+${mins} phút)`);
+      setReopenTarget(null);
+    } catch (err) {
+      setError(err.message || 'Không thể khôi phục bài thi');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmRetake = async () => {
+    if (!retakeTarget) return;
+    setActionLoading(true);
+    setError('');
+    try {
+      const res = await examApi.allowRetake(examId, retakeTarget.attemptId);
+      setStudents((prev) => prev.filter((s) => s.attemptId !== retakeTarget.attemptId));
+      showToast(
+        res.examIsOpen
+          ? `Đã cho phép ${retakeTarget.student?.fullName} thi lại từ đầu`
+          : `Đã xóa lượt thi của ${retakeTarget.student?.fullName}. Lưu ý: hãy mở phòng thi để sinh viên vào lại.`
+      );
+      setRetakeTarget(null);
+    } catch (err) {
+      setError(err.message || 'Không thể đặt lại lượt thi');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const maxViolations = exam?.maxViolations ?? exam?.maxTabSwitches ?? 3;
@@ -387,6 +442,8 @@ export default function LiveMonitorPage() {
                   setForceTarget(item);
                   setForceReason('');
                 }}
+                onReopenAttempt={(item) => setReopenTarget(item)}
+                onAllowRetake={(item) => setRetakeTarget(item)}
                 onViewTimeline={(item) => setTimelineTarget(item)}
               />
             </div>
@@ -578,6 +635,27 @@ export default function LiveMonitorPage() {
         examId={examId}
         attemptId={timelineTarget?.attemptId}
         studentName={timelineTarget?.student?.fullName}
+      />
+
+      {/* Modal khôi phục bài thi */}
+      <ReopenAttemptModal
+        isOpen={Boolean(reopenTarget)}
+        onClose={() => setReopenTarget(null)}
+        studentName={reopenTarget?.student?.fullName}
+        loading={actionLoading}
+        onConfirm={handleConfirmReopen}
+      />
+
+      {/* Dialog cho phép thi lại từ đầu */}
+      <ConfirmDialog
+        isOpen={Boolean(retakeTarget)}
+        onClose={() => setRetakeTarget(null)}
+        onConfirm={handleConfirmRetake}
+        loading={actionLoading}
+        variant="primary"
+        title="Cho phép sinh viên thi lại từ đầu"
+        message={`Xác nhận xóa lượt thi cũ của "${retakeTarget?.student?.fullName}" để sinh viên có thể nhập mã phòng và rút bộ đề mới từ đầu?`}
+        confirmLabel="Cho thi lại"
       />
     </div>
   );

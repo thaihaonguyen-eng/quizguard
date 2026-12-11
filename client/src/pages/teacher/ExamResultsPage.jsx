@@ -9,12 +9,16 @@ import {
   TrendingUp,
   CheckCircle2,
   History,
+  RotateCcw,
+  RefreshCw,
 } from 'lucide-react';
 import { examApi } from '../../api/exam.api';
 import Badge from '../../components/common/Badge';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ScoreDistributionChart from '../../components/monitor/ScoreDistributionChart';
 import HardestQuestionsTable from '../../components/monitor/HardestQuestionsTable';
 import ViolationTimelineModal from '../../components/monitor/ViolationTimelineModal';
+import ReopenAttemptModal from '../../components/monitor/ReopenAttemptModal';
 import { exportExamResultsToCsv } from '../../utils/csvExport';
 import { formatDateTime } from '../../utils/formatTime';
 
@@ -29,7 +33,11 @@ export default function ExamResultsPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionToast, setActionToast] = useState('');
   const [timelineTarget, setTimelineTarget] = useState(null);
+  const [reopenTarget, setReopenTarget] = useState(null);
+  const [retakeTarget, setRetakeTarget] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const fetchResults = useCallback(async () => {
     setLoading(true);
@@ -51,6 +59,47 @@ export default function ExamResultsPage() {
   const handleExportCsv = () => {
     if (!data) return;
     exportExamResultsToCsv(data.exam, data.attempts);
+  };
+
+  const handleConfirmReopen = async ({ extraMinutes, resetViolations }) => {
+    if (!reopenTarget) return;
+    setActionLoading(true);
+    setError('');
+    try {
+      await examApi.reopenAttempt(examId, reopenTarget.attemptId, {
+        extraMinutes,
+        resetViolations,
+      });
+      setActionToast(
+        `Đã khôi phục bài thi cho ${reopenTarget.student?.fullName} (+${extraMinutes} phút)`
+      );
+      setReopenTarget(null);
+      await fetchResults();
+    } catch (err) {
+      setError(err.message || 'Không thể khôi phục bài thi');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmRetake = async () => {
+    if (!retakeTarget) return;
+    setActionLoading(true);
+    setError('');
+    try {
+      const res = await examApi.allowRetake(examId, retakeTarget.attemptId);
+      setActionToast(
+        res.examIsOpen
+          ? `Đã cho phép ${retakeTarget.student?.fullName} thi lại từ đầu`
+          : `Đã xóa lượt thi của ${retakeTarget.student?.fullName}. Lưu ý: phòng thi hiện đang đóng, hãy mở phòng nếu cần sinh viên vào lại ngay.`
+      );
+      setRetakeTarget(null);
+      await fetchResults();
+    } catch (err) {
+      setError(err.message || 'Không thể đặt lại lượt thi');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const exam = data?.exam;
@@ -101,6 +150,13 @@ export default function ExamResultsPage() {
           </button>
         </div>
       </div>
+
+      {actionToast && (
+        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{actionToast}</span>
+        </div>
+      )}
 
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">
@@ -252,14 +308,38 @@ export default function ExamResultsPage() {
                             {formatDateTime(att.submittedAt)}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setTimelineTarget(att)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-medium transition-colors"
-                            >
-                              <History className="w-3.5 h-3.5" />
-                              Timeline
-                            </button>
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {att.status !== 'in_progress' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setReopenTarget(att)}
+                                    title="Khôi phục bài làm cũ"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 text-xs font-semibold transition-colors"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    Khôi phục
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setRetakeTarget(att)}
+                                    title="Cho thi lại từ đầu"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition-colors"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5" />
+                                    Thi lại
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setTimelineTarget(att)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-medium transition-colors"
+                              >
+                                <History className="w-3.5 h-3.5" />
+                                Timeline
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -278,6 +358,25 @@ export default function ExamResultsPage() {
         examId={examId}
         attemptId={timelineTarget?.attemptId}
         studentName={timelineTarget?.student?.fullName}
+      />
+
+      <ReopenAttemptModal
+        isOpen={Boolean(reopenTarget)}
+        onClose={() => setReopenTarget(null)}
+        studentName={reopenTarget?.student?.fullName}
+        loading={actionLoading}
+        onConfirm={handleConfirmReopen}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(retakeTarget)}
+        onClose={() => setRetakeTarget(null)}
+        onConfirm={handleConfirmRetake}
+        loading={actionLoading}
+        variant="primary"
+        title="Cho phép sinh viên thi lại từ đầu"
+        message={`Xác nhận xóa lượt thi cũ của "${retakeTarget?.student?.fullName}" để sinh viên có thể nhập mã phòng và thi lại đề mới?`}
+        confirmLabel="Cho thi lại"
       />
     </div>
   );

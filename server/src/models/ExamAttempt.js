@@ -69,6 +69,7 @@ const violationLogSchema = new mongoose.Schema(
         'teacher_warning',
         'time_extended',
         'force_submitted',
+        'attempt_reopened',
       ],
       default: 'tab_switch',
     },

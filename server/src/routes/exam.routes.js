@@ -17,5 +17,7 @@ router.get('/:id/monitor', examController.getMonitorSnapshot);
 router.get('/:id/results', examController.getExamResults);
 router.get('/:id/analytics', examController.getExamResults);
 router.get('/:id/attempts/:attemptId/violations', examController.getAttemptViolations);
+router.post('/:id/attempts/:attemptId/reopen', examController.reopenAttempt);
+router.delete('/:id/attempts/:attemptId/retake', examController.allowRetake);
 
 module.exports = router;

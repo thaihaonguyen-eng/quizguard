@@ -47,6 +47,7 @@ function initSocketServer(httpServer) {
   emitter.setIO(io);
 
   io.on('connection', (socket) => {
+    socket.join(emitter.getUserRoom(socket.user._id));
     registerExamSocketHandlers(io, socket);
   });
 

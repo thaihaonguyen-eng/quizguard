@@ -425,6 +425,148 @@ async function getAttemptViolationTimeline(examId, attemptId, user) {
   };
 }
 
+async function reopenAttempt(
+  examId,
+  attemptId,
+  { extraMinutes = 10, resetViolations = true } = {},
+  user
+) {
+  const exam = await Exam.findById(examId).select('createdBy title roomCode');
+  assertExamAccess(exam, user);
+
+  const minutes = Number(extraMinutes);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
+    throw new AppError('Thời gian khôi phục thêm phải từ 1 đến 180 phút', 400);
+  }
+
+  const attempt = await ExamAttempt.findOne({ _id: attemptId, exam: examId })
+    .select('-questions')
+    .populate('student', 'fullName email');
+
+  if (!attempt) {
+    throw new AppError('Không tìm thấy lượt thi trong phòng thi này', 404);
+  }
+
+  if (attempt.status === 'in_progress') {
+    throw new AppError('Lượt thi này vẫn đang trong trạng thái làm bài', 400);
+  }
+
+  const now = new Date();
+  const newExpiresAt = new Date(now.getTime() + minutes * 60_000);
+  const shouldReset = resetViolations !== false;
+  const logMessage = `Giảng viên khôi phục bài thi (+${minutes} phút${
+    shouldReset ? ', đặt lại vi phạm về 0' : ''
+  })`;
+
+  const updateSet = {
+    status: 'in_progress',
+    submittedAt: null,
+    score: null,
+    correctCount: 0,
+    passed: false,
+    autoSubmitted: false,
+    autoSubmitReason: null,
+    expiresAt: newExpiresAt,
+  };
+
+  if (shouldReset) {
+    updateSet.violationCount = 0;
+    updateSet.tabSwitchCount = 0;
+  }
+
+  const updated = await ExamAttempt.findByIdAndUpdate(
+    attempt._id,
+    {
+      $set: updateSet,
+      $inc: { extendedMinutes: minutes },
+      $push: {
+        violationLogs: {
+          type: 'attempt_reopened',
+          message: logMessage,
+          timestamp: now,
+        },
+      },
+    },
+    { new: true }
+  )
+    .select('-questions')
+    .populate('student', 'fullName email')
+    .lean();
+
+  const studentId = updated.student?._id || updated.student;
+  const rowPayload = {
+    attemptId: String(updated._id),
+    student: updated.student,
+    status: updated.status,
+    isOnline: presence.isAttemptOnline(examId, updated._id),
+    answeredCount: (updated.answers || []).length,
+    totalQuestions: updated.totalQuestions,
+    tabSwitchCount: updated.tabSwitchCount || 0,
+    violationCount: updated.violationCount ?? 0,
+    violationLogs: updated.violationLogs || [],
+    autoSubmitted: false,
+    autoSubmitReason: null,
+    extendedMinutes: updated.extendedMinutes || 0,
+    startedAt: updated.startedAt,
+    expiresAt: updated.expiresAt,
+    submittedAt: null,
+    score: null,
+    passed: false,
+  };
+
+  emitter.emitStudentStatus(examId, rowPayload);
+  emitter.emitAttemptReopened(
+    examId,
+    updated._id,
+    {
+      attemptId: String(updated._id),
+      examId: String(exam._id),
+      roomCode: exam.roomCode,
+      examTitle: exam.title,
+      extraMinutes: minutes,
+      expiresAt: updated.expiresAt,
+      message: logMessage,
+    },
+    studentId
+  );
+
+  return rowPayload;
+}
+
+async function allowRetakeAttempt(examId, attemptId, user) {
+  const exam = await Exam.findById(examId).select('createdBy title roomCode isOpen');
+  assertExamAccess(exam, user);
+
+  const attempt = await ExamAttempt.findOne({ _id: attemptId, exam: examId }).select(
+    '_id student'
+  );
+  if (!attempt) {
+    throw new AppError('Không tìm thấy lượt thi trong phòng thi này', 404);
+  }
+
+  const studentId = attempt.student;
+  await attempt.deleteOne();
+
+  emitter.emitAttemptRemoved(
+    examId,
+    attempt._id,
+    {
+      attemptId: String(attempt._id),
+      examId: String(exam._id),
+      roomCode: exam.roomCode,
+      examTitle: exam.title,
+      examIsOpen: exam.isOpen,
+      message: `Giảng viên đã cho phép bạn thi lại phòng ${exam.roomCode} từ đầu.`,
+    },
+    studentId
+  );
+
+  return {
+    deletedAttemptId: String(attempt._id),
+    examIsOpen: exam.isOpen,
+  };
+}
+
 module.exports = {
   validateQuestionAvailability,
   assertExamAccess,
@@ -437,4 +579,6 @@ module.exports = {
   getExamMonitorSnapshot,
   getExamResults,
   getAttemptViolationTimeline,
+  reopenAttempt,
+  allowRetakeAttempt,
 };

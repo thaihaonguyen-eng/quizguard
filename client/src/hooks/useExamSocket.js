@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { TOKEN_STORAGE_KEY } from '../api/axios';
+import { useAuth } from '../context/AuthContext';
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
 
@@ -8,6 +9,7 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
  * Manage an authenticated Socket.io client instance bound to the component lifecycle.
  */
 export function useExamSocket(enabled = true) {
+  const { token: authToken } = useAuth();
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [socketError, setSocketError] = useState(null);
@@ -16,7 +18,7 @@ export function useExamSocket(enabled = true) {
   useEffect(() => {
     if (!enabled) return undefined;
 
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = authToken || sessionStorage.getItem(TOKEN_STORAGE_KEY);
     if (!token) return undefined;
 
     const client = io(SOCKET_URL, {
@@ -62,7 +64,7 @@ export function useExamSocket(enabled = true) {
       setSocket(null);
       setIsConnected(false);
     };
-  }, [enabled]);
+  }, [enabled, authToken]);
 
   return { socket, isConnected, socketError, setSocketError };
 }

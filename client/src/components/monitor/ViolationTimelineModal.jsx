@@ -7,6 +7,7 @@ import {
   Clock,
   ShieldAlert,
   EyeOff,
+  RotateCcw,
 } from 'lucide-react';
 import { examApi } from '../../api/exam.api';
 import Modal from '../common/Modal';
@@ -55,6 +56,12 @@ const LOG_META = {
     color: 'rose',
     dotClass: 'bg-rose-600',
     icon: ShieldAlert,
+  },
+  attempt_reopened: {
+    label: 'Khôi phục bài thi',
+    color: 'cyan',
+    dotClass: 'bg-cyan-500',
+    icon: RotateCcw,
   },
 };
 
